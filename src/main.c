@@ -7,15 +7,14 @@
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
 /*
- * 显式声明外部内建字体。
- * UNSCII_8 字体在 prj.conf 中开启后，其 C 源码会被无缝编译进 LVGL 静态库中，
- * 不会再引发链接器的 undefined reference 错误。
+ * 1. 显式声明外部更瘦的 Montserrat 8 字体。
+ * 这款字体专门针对高信息密度的显示进行了点阵微调，边缘非常清晰。
  */
-LV_FONT_DECLARE(lv_font_unscii_8);
+LV_FONT_DECLARE(lv_font_montserrat_8);
 
 int main(void)
 {
-    // 从设备树的 chosen 节点动态获取显示屏实例（支持多板管理）
+    // 从设备树的 chosen 节点动态获取显示屏实例
     const struct device *display_dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 
     if (!device_is_ready(display_dev)) {
@@ -23,16 +22,19 @@ int main(void)
         return -ENODEV;
     }
 
-    LOG_INF("Initializing LVGL with UNSCII_8 crisp font...");
+    LOG_INF("Initializing LVGL with Montserrat 8 slim font...");
 
     // 创建文本标签
     lv_obj_t *hello_label = lv_label_create(lv_scr_act());
     lv_label_set_text(hello_label, "hello, gemini");
 
-    // 将锐利微型点阵字体分配给当前的 label 组件
-    lv_obj_set_style_text_font(hello_label, &lv_font_unscii_8, 0);
+    /*
+     * 2. 将紧凑的变宽点阵字体赋予当前的 label 组件。
+     * 由于字母变瘦，整句话会舒展在屏幕中央的同一行里。
+     */
+    lv_obj_set_style_text_font(hello_label, &lv_font_montserrat_8, 0);
 
-    // 将文本在 128x64 的屏幕上居中对齐
+    // 将文本在 128x64 的屏幕上完美居中对齐
     lv_obj_align(hello_label, LV_ALIGN_CENTER, 0, 0);
 
     // 触发单次强刷以完成页面构建
@@ -40,24 +42,19 @@ int main(void)
     LOG_INF("OLED initial render done.");
 
     while (1) {
-        // 稳定保持亮起并显示 5 秒
         k_msleep(5000);
 
         LOG_INF("OLED entering sleep mode...");
-        // 软断电休眠：向 SSD1306 发送 0xAE 指令，电荷泵停止工作，功耗降至最低
         if (display_blanking_on(display_dev) != 0) {
             LOG_WRN("Blanking ON failed");
         }
 
-        // 保持休眠状态 5 秒
         k_msleep(5000);
 
         LOG_INF("OLED waking up...");
-        // 恢复供电唤醒：向 SSD1306 发送 0xAF 指令，重新点亮发光面板
         if (display_blanking_off(display_dev) != 0) {
             LOG_WRN("Blanking OFF failed");
         } else {
-            // 关键：屏幕苏醒后，将画布标记为全屏脏区域，并强制触发重绘，防止醒来后黑屏
             lv_obj_invalidate(lv_scr_act());
             lv_task_handler();
         }
